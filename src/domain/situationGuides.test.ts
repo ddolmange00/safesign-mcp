@@ -21,6 +21,15 @@ describe('situationGuides · 상황 매칭', () => {
     expect(findGuides('전세 주의사항')[0]?.id).toBe('realestate.jeonse');
   });
 
+  // 회귀: 사이시옷 구어체("전셋집/월셋집")는 '전세'/'월세' substring을 포함하지 않아 미매칭됐던 버그
+  it('전셋집 구어체 질의 → 전세 가이드', () => {
+    expect(findGuides('전셋집 계약할 때 확인할 것')[0]?.id).toBe('realestate.jeonse');
+  });
+
+  it('월셋집 구어체 질의 → 원룸·월세 가이드', () => {
+    expect(findGuides('월셋집 구할 때 뭐 봐야 해')[0]?.id).toBe('realestate.oneroom');
+  });
+
   it('매칭 없으면 빈 배열', () => {
     expect(findGuides('점심메뉴추천')).toEqual([]);
   });

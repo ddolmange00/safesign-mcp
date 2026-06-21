@@ -27,17 +27,34 @@
 - 노출 도구 4종 + 가이드: `analyze_contract` · `situation_guide` · `explain_for_family` · `explain_term` · `suggest_negotiation`
 - 한 줄 소개: "사인하기 전에, 30초 건강검진."
 
-## ⚠️ 환경변수(키) 주의
-이 컨테이너는 키가 없어도 **텍스트·PDF·Tesseract OCR·상황 가이드는 정상** 동작한다.
-다만 아래 기능은 키가 있어야 켜진다 — **PlayMCP in KC 콘솔에서 환경변수 설정이 가능하면** 넣고, 안 되면 해당 기능만 graceful 스킵된다.
+## ⚠️ 환경변수(키) 주입 — PlayMCP in KC 제약 (2026-06 확인)
+**확인 결과: PlayMCP in KC의 "Git 소스 빌드" 플로우는 런타임 환경변수 주입 UI가 없다.**
+- 등록 폼 필드: `MCP 서버 이름 · 설명 · Git URL · 브랜치/ref · Dockerfile 경로 · PAT`뿐 (환경변수/시크릿 칸 없음).
+- 상세/모니터링 탭에도 환경변수 설정·편집 항목 없음. 등록 후 **수정 버튼 없음**(중지/삭제만).
+- 따라서 공개 repo로 Git 빌드하면 컨테이너에 키가 없어 **키 기반 기능은 graceful 스킵**된다.
+
+키 없이도 **정상 동작**: 텍스트·PDF·Tesseract OCR·상황 가이드·룰 판정·안전도 등급·누락탐지·협상문구·내장 조문 큐레이션.
+키가 있어야 **켜지는** 기능:
 | 키 | 켜는 기능 |
 |---|---|
-| `MOLIT_API_KEY` | 깡통전세 시세검증(전국) |
-| `GEMINI_API_KEY` | 사진 OCR 정확도↑ (없으면 Tesseract 폴백) |
+| `MOLIT_API_KEY` | 깡통전세 시세검증(전국) — 핵심 차별화 |
 | `LAW_GO_OC` | 조문 원문 실시간 보강(없으면 내장 큐레이션) |
+| `GEMINI_API_KEY` | 사진 OCR 정확도↑ (없으면 Tesseract 폴백, 정상) |
 | `SAFESIGN_PUBLIC_BASE_URL` | 카드 이미지 절대경로(카카오 클라이언트 렌더) |
 
-> 비밀키는 절대 코드/Git에 커밋하지 말 것(.env는 gitignore). KC 콘솔의 환경변수/시크릿으로 주입.
+### 키를 배포 컨테이너에 넣는 방법 (env UI가 없으므로 빌드 시점에 주입)
+1. **비공개 repo + PAT (권장)**: 키를 `ENV`로 굽는 Dockerfile을 담은 **비공개** GitHub repo를 만들고, Git 소스 빌드에서 그 repo URL + PAT로 등록. 공개 repo는 그대로 canonical 유지.
+2. **비공개 이미지 + Container Registry**: 로컬에서 키를 구운 이미지를 빌드→KCR(비공개) push→"이미지 등록".
+3. **graceful 수용**: 호스팅 엔드포인트에서 깡통전세 시세검증만 끄고 나머지 기능으로 운영.
+
+> 공개 repo·이미지에는 절대 키 금지. 비공개 repo/레지스트리라도 이미지 레이어에 키가 박히므로(pull 가능자 노출) MOLIT/LAW 같은 저민감 공개데이터 키에 한정 권장. PAT·레지스트리 자격증명 입력은 **사용자 본인**이 수행.
+
+### 실제 적용 결과 (2026-06, 완료·검증)
+- **방법 1(비공개 repo + PAT)로 배포 완료.** 비공개 deploy repo **`ddolmange00/safesign-mcp-deploy`** = canonical 소스(키 없음) + Dockerfile에 `ENV MOLIT_API_KEY/LAW_GO_OC/SAFESIGN_PUBLIC_BASE_URL` 주입. 공개 repo는 키 0건으로 깨끗하게 유지.
+- **PAT는 classic(`repo` 스코프)이 확실히 동작.** fine-grained는 "Only select repositories → safesign-mcp-deploy" + "Repository permissions → Contents: Read-only"를 **둘 다** 켜야 하며, 빠지면 빌드가 `init:git-clone`에서 `remote: Write access to repository not granted … 403`으로 실패한다.
+- **엔드포인트(동일 재현)**: `https://safesign.playmcp-endpoint.kakaocloud.io/mcp` (서버 이름=엔드포인트 이름 `safesign` 유지).
+- **검증**: `GET /health` → `marketDataConfigured:true, lawApiConfigured:true`. 강남 전세 30억 입력 → "전세가율 112% 깡통전세 위험"(매매 중앙값 268,500만원·표본 400건) 라이브 출력. 카드 이미지 절대경로 정상 렌더.
+- **운영 메모**: PAT는 *빌드 시점*에만 클론에 쓰임(런타임 InferenceService는 빌드된 이미지 사용). 빌드 후 토큰 삭제 가능하나, 재빌드(재등록) 시 다시 필요. classic `repo`는 전 repo 접근이라 대회 종료 후 삭제 권장. 키 변경 절차: deploy repo Dockerfile 수정→push→safesign 삭제→deploy repo URL+PAT로 재등록.
 
 ## 검증
 - `GET <Endpoint>/health` → `{ ok: true, ... }`

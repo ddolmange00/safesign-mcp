@@ -36,7 +36,7 @@ export const GUIDES: SituationGuide[] = [
     id: 'realestate.oneroom',
     category: 'realestate',
     title: '원룸·월세 계약할 때',
-    aliases: ['원룸', '월세', '자취방', '자취', '원룸계약', '월세계약', '방구하기', '방계약'],
+    aliases: ['원룸', '월세', '월셋집', '월세집', '자취방', '자취', '원룸계약', '월세계약', '방구하기', '방계약'],
     summary: '원룸/월세 계약 전에 집 상태·집주인 신원·계약 조건을 확인하세요.',
     checkPoints: [
       '등기부등본으로 "집주인=계약 상대"인지, 근저당(빚)이 얼마나 잡혔는지 확인',
@@ -63,7 +63,7 @@ export const GUIDES: SituationGuide[] = [
     id: 'realestate.jeonse',
     category: 'realestate',
     title: '전세 계약할 때 (전세사기 예방)',
-    aliases: ['전세', '전세계약', '전세사기', '깡통전세', '전세금', '보증금'],
+    aliases: ['전세', '전셋집', '전세집', '전셋방', '전세방', '전세계약', '전세사기', '깡통전세', '전세금', '보증금'],
     summary: '전세는 보증금이 크니 시세·권리관계·보증보험을 반드시 확인하세요.',
     checkPoints: [
       '전세가율(보증금÷매매시세)이 통상 70~80%를 넘으면 위험 신호(HUG 안심전세앱으로 적정 보증금 확인)',
