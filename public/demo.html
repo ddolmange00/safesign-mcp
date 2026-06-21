@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>싸인전에 — 사인하기 전에 30초 건강검진</title>
+<style>
+  :root { --kakao:#FEE500; --bg:#b2c7d9; --bot:#fff; --ink:#1a1a1a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif; background:#e9eef3; color:var(--ink); }
+  .phone { max-width:430px; margin:0 auto; min-height:100vh; background:var(--bg); display:flex; flex-direction:column; }
+  header { background:#9bb3c7; padding:12px 16px; font-weight:700; display:flex; align-items:center; gap:8px; }
+  header .tag { font-weight:400; font-size:12px; opacity:.8; }
+  .chat { flex:1; padding:14px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+  .row { display:flex; gap:8px; align-items:flex-end; }
+  .row.me { justify-content:flex-end; }
+  .ava { width:34px; height:34px; border-radius:12px; background:#3b5; color:#fff; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+  .bubble { max-width:78%; padding:10px 12px; border-radius:14px; background:var(--bot); font-size:14px; line-height:1.5; white-space:normal; word-break:break-word; box-shadow:0 1px 1px rgba(0,0,0,.08); }
+  .row.me .bubble { background:var(--kakao); }
+  .bubble img { width:100%; border-radius:10px; margin:6px 0; display:block; }
+  .bubble b { font-weight:700; }
+  .composer { background:#f7f7f7; padding:10px; border-top:1px solid #ddd; }
+  .samples { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  .samples button, .send button { font:inherit; }
+  .chip { background:#fff; border:1px solid #cfd8e0; border-radius:16px; padding:6px 10px; font-size:12px; cursor:pointer; }
+  textarea { width:100%; height:64px; resize:none; border:1px solid #cfd8e0; border-radius:10px; padding:8px; font:inherit; }
+  .send { display:flex; gap:6px; margin-top:6px; }
+  .send button { flex:1; border:0; border-radius:10px; padding:10px; font-weight:700; cursor:pointer; }
+  .primary { background:#3a6df0; color:#fff; }
+  .ghost { background:#fff; border:1px solid #cfd8e0 !important; }
+  .hint { font-size:11px; color:#5a6b7a; margin-top:6px; text-align:center; }
+  .typing { font-size:13px; color:#666; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <header>🛡️ 싸인전에 <span class="tag">사인하기 전에, 30초 건강검진</span></header>
+  <div class="chat" id="chat">
+    <div class="row"><div class="ava">🛡️</div><div class="bubble">안녕하세요! 계약서·약관을 <b>사인하기 전에</b> 30초 만에 점검해드려요.<br>아래 <b>샘플</b>을 눌러보거나, 계약서 내용을 붙여넣고 <b>점검하기</b>를 눌러주세요. 📄📷</div></div>
+  </div>
+  <div class="composer">
+    <div class="samples">
+      <button class="chip" data-s="lease">🏠 전세 독소조항 샘플</button>
+      <button class="chip" data-s="emp">💼 근로계약 샘플</button>
+      <button class="chip" data-s="clear">✕ 비우기</button>
+    </div>
+    <div class="samples">
+      <span style="font-size:12px;color:#5a6b7a;align-self:center">💡 뭐 봐야 해?</span>
+      <button class="chip guide" data-g="원룸 계약">원룸 계약</button>
+      <button class="chip guide" data-g="전세 주의사항">전세</button>
+      <button class="chip guide" data-g="교통사고 났을 때">교통사고</button>
+      <button class="chip guide" data-g="실손보험 청구">보험청구</button>
+    </div>
+    <textarea id="text" placeholder="여기에 계약서/약관 내용을 붙여넣으세요"></textarea>
+    <div class="send">
+      <button class="primary" id="analyze">🚦 점검하기</button>
+      <button class="ghost" id="explain">🧡 쉽게 설명</button>
+    </div>
+    <div class="hint">※ 법률 자문이 아닌 참고용 1차 점검입니다.</div>
+  </div>
+</div>
+<script>
+const SAMPLES = {
+  lease: '서울 강서구 화곡동 주택임대차계약서. 임대인과 임차인은 임대차계약을 체결한다. 전세 보증금 3억 5,000만원.\n특약사항\n1. 보증금은 다음 임차인이 들어온 후 반환한다.\n2. 원상복구는 일체 임차인이 부담한다.\n3. 보일러 수리는 임차인이 부담한다.',
+  emp: '근로계약서. 사용자와 근로자는 근로계약을 체결한다. 시급 9,000원.\n수습기간 3개월 동안 최저임금의 80%를 지급한다. 중도 퇴사 시 위약금 100만원을 배상한다. 회사는 임의로 즉시 해고할 수 있다.'
+};
+const chat = document.getElementById('chat');
+const ta = document.getElementById('text');
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function md(s){
+  return esc(s)
+    .replace(/!\[[^\]]*\]\(([^)]+)\)/g, (_m,u)=>`<img src="${u}" alt="card"/>`)
+    .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
+    .replace(/\n/g,'<br>');
+}
+function add(side, html){
+  const row = document.createElement('div'); row.className = 'row'+(side==='me'?' me':'');
+  row.innerHTML = (side==='me'?'':'<div class="ava">🛡️</div>')+`<div class="bubble">${html}</div>`;
+  chat.appendChild(row); chat.scrollTop = chat.scrollHeight; return row;
+}
+async function ask(mode){
+  const text = ta.value.trim();
+  if(text.length < 10){ add('bot','점검할 계약서 내용을 조금 더 입력해 주세요 🙏'); return; }
+  add('me', esc(text.length>80? text.slice(0,80)+'…' : text));
+  const t = add('bot','<span class="typing">읽는 중… 🔎</span>');
+  try{
+    const r = await fetch('/api/'+(mode==='explain'?'explain':'analyze'), {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ text })
+    });
+    const d = await r.json();
+    t.querySelector('.bubble').innerHTML = d.ok ? md(d.markdown) : esc(d.note||'분석에 실패했어요.');
+  }catch(e){ t.querySelector('.bubble').innerHTML = '서버에 연결하지 못했어요 😢'; }
+  chat.scrollTop = chat.scrollHeight;
+}
+async function guide(q){
+  add('me', esc(q+' — 뭐 봐야 해?'));
+  const t = add('bot','<span class="typing">가이드 찾는 중… 📋</span>');
+  try{
+    const r = await fetch('/api/guide', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ query: q }) });
+    const d = await r.json();
+    t.querySelector('.bubble').innerHTML = d.ok ? md(d.markdown) : '가이드를 불러오지 못했어요 😢';
+  }catch(e){ t.querySelector('.bubble').innerHTML = '서버에 연결하지 못했어요 😢'; }
+  chat.scrollTop = chat.scrollHeight;
+}
+document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{
+  if(b.classList.contains('guide')){ guide(b.dataset.g); return; }
+  const s=b.dataset.s; if(s==='clear'){ ta.value=''; } else { ta.value = SAMPLES[s]; }
+  ta.focus();
+});
+document.getElementById('analyze').onclick=()=>ask('analyze');
+document.getElementById('explain').onclick=()=>ask('explain');
+</script>
+</body>
+</html>
