@@ -35,9 +35,13 @@ function median(nums: number[]): number {
   return s.length % 2 ? s[mid]! : Math.round((s[mid - 1]! + s[mid]!) / 2);
 }
 
-function parseAmounts(payload: string, tags: string[]): number[] {
+// 태그는 상수 → 정규식을 모듈 1회 컴파일(호출마다 재생성 방지). 전역 플래그라 사용 전 lastIndex 리셋.
+const DEPOSIT_RE = /<(?:deposit|보증금액)>\s*([\d,]+)\s*<\/(?:deposit|보증금액)>/g;
+const SALE_RE = /<(?:dealAmount|거래금액)>\s*([\d,]+)\s*<\/(?:dealAmount|거래금액)>/g;
+
+function matchAmounts(payload: string, re: RegExp): number[] {
   const out: number[] = [];
-  const re = new RegExp(`<(?:${tags.join('|')})>\\s*([\\d,]+)\\s*</(?:${tags.join('|')})>`, 'g');
+  re.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(payload)) !== null) {
     const n = Number((m[1] ?? '').replace(/,/g, ''));
@@ -48,12 +52,12 @@ function parseAmounts(payload: string, tags: string[]): number[] {
 
 /** 전월세 응답에서 보증금액(만원) 추출. */
 export function parseDeposits(payload: string): number[] {
-  return parseAmounts(payload, ['deposit', '보증금액']);
+  return matchAmounts(payload, DEPOSIT_RE);
 }
 
 /** 매매 응답에서 거래금액(만원) 추출. */
 export function parseSaleAmounts(payload: string): number[] {
-  return parseAmounts(payload, ['dealAmount', '거래금액']);
+  return matchAmounts(payload, SALE_RE);
 }
 
 export function createMolitMarketClient(options: MolitClientOptions): MarketDataClient | undefined {
@@ -69,7 +73,7 @@ export function createMolitMarketClient(options: MolitClientOptions): MarketData
       `${endpoint}?serviceKey=${options.apiKey}` +
       `&LAWD_CD=${encodeURIComponent(lawdCd)}&DEAL_YMD=${encodeURIComponent(dealYmd)}&numOfRows=400&pageNo=1`;
     try {
-      const res = await fetcher(url);
+      const res = await fetcher(url, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) return [];
       const text = await res.text();
       return kind === 'jeonse' ? parseDeposits(text) : parseSaleAmounts(text);

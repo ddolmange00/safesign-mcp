@@ -1,6 +1,6 @@
 // SSRF 방어: 사용자 제공 URL(pdf_url/image_url)을 서버가 fetch하기 전 검증.
 // 사설/루프백/링크로컬/메타데이터 대역으로 해석되는 호스트를 차단한다.
-// DNS 해석 실패 시엔 통과시킨다(어차피 fetch가 실패하며, 차단 대상은 "사설로 해석되는" 호스트).
+// DNS 해석 실패/빈 결과는 fail-closed(차단)로 처리한다 — SSRF 가드는 보수적이어야 안전하다.
 import { lookup } from 'node:dns/promises';
 
 function isPrivateV4(ip: string): boolean {
@@ -42,9 +42,57 @@ export async function isFetchableUrl(raw: string): Promise<boolean> {
 
   try {
     const addrs = await lookup(host, { all: true });
-    if (addrs.length === 0) return true; // 해석 결과 없음 → fetch가 자연 실패
+    if (addrs.length === 0) return false; // 해석 결과 없음 → fail-closed
     return !addrs.some((a) => (a.family === 4 ? isPrivateV4(a.address) : isPrivateV6(a.address)));
   } catch {
-    return true; // 해석 불가 → 통과(차단 대상은 "사설로 해석되는" 경우)
+    return false; // 해석 불가 → fail-closed(차단)
+  }
+}
+
+/**
+ * 사용자 URL을 안전하게 바이트로 가져온다. SSRF 검증 + 타임아웃 + 리다이렉트 비추적 + 스트리밍 크기 상한.
+ * 리다이렉트는 따라가지 않는다(리다이렉트를 통한 사설망 우회 차단). 실패·초과 시 undefined(graceful).
+ */
+export async function safeFetchBytes(
+  url: string,
+  opts: { maxBytes: number; timeoutMs?: number; fetcher?: typeof fetch }
+): Promise<Uint8Array | undefined> {
+  if (!(await isFetchableUrl(url))) return undefined;
+  const fetcher = opts.fetcher ?? fetch;
+  try {
+    const res = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(opts.timeoutMs ?? 8000) });
+    if (res.status >= 300 && res.status < 400) return undefined; // 리다이렉트 비추적
+    if (!res.ok) return undefined;
+    const declared = Number(res.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > opts.maxBytes) return undefined;
+    const body = res.body;
+    if (!body) {
+      const ab = await res.arrayBuffer();
+      return ab.byteLength > 0 && ab.byteLength <= opts.maxBytes ? new Uint8Array(ab) : undefined;
+    }
+    const reader = body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > opts.maxBytes) {
+        await reader.cancel();
+        return undefined;
+      }
+      chunks.push(value);
+    }
+    if (total === 0) return undefined;
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) {
+      out.set(c, off);
+      off += c.byteLength;
+    }
+    return out;
+  } catch {
+    return undefined;
   }
 }

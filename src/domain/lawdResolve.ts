@@ -39,13 +39,7 @@ export interface ResolvedRegion {
   sgg: string;
 }
 
-/** 주소 텍스트에서 시군구를 찾아 LAWD_CD를 반환. 못 찾거나 모호하면 undefined. */
-export function resolveLawdCd(text: string): ResolvedRegion | undefined {
-  const norm = text.replace(/\s+/g, '');
-  if (norm.length < 2) return undefined;
-  const sido = detectSido(norm);
-  const pool = sido ? SIGUNGU.filter((s) => s.sido === sido) : SIGUNGU;
-
+function matchRegion(norm: string, pool: typeof SIGUNGU, sidoScoped: boolean): ResolvedRegion | undefined {
   const hits: Array<{ e: (typeof SIGUNGU)[number]; len: number }> = [];
   for (const e of pool) {
     const full = e.sgg.replace(/\s+/g, '');
@@ -57,12 +51,32 @@ export function resolveLawdCd(text: string): ResolvedRegion | undefined {
     if (len) hits.push({ e, len });
   }
   if (hits.length === 0) return undefined;
-
   const maxLen = Math.max(...hits.map((h) => h.len));
   const top = hits.filter((h) => h.len === maxLen);
-  // 시도가 있으면 시군구는 시도 내 유일 → 바로 채택. 없으면 전국에서 유일할 때만(오탐 방지).
-  const distinct = new Set(top.map((h) => h.e.code));
-  if (!sido && distinct.size !== 1) return undefined;
+  // 시도로 좁힌 경우 시군구는 유일 → 바로 채택. 전국 폴백은 코드가 유일할 때만(오탐 방지).
+  if (!sidoScoped && new Set(top.map((h) => h.e.code)).size !== 1) return undefined;
   const e = top[0]!.e;
   return { code: e.code, sido: e.sido, sgg: e.sgg };
+}
+
+/** 주소 텍스트에서 시군구를 찾아 LAWD_CD를 반환. 못 찾거나 모호하면 undefined. */
+export function resolveLawdCd(text: string): ResolvedRegion | undefined {
+  const norm = text.replace(/\s+/g, '');
+  if (norm.length < 2) return undefined;
+  const sido = detectSido(norm);
+
+  // 세종: 시군구가 없는 단일 특별자치시 — 시도만 인식되면 바로 채택(시군구 substring 매칭 불가).
+  if (sido === '세종') {
+    const e = SIGUNGU.find((s) => s.sido === '세종');
+    if (e) return { code: e.code, sido: e.sido, sgg: e.sgg };
+  }
+
+  // 1) 시도 내에서 시군구 매칭(동명 충돌 방지).
+  if (sido) {
+    const within = matchRegion(norm, SIGUNGU.filter((s) => s.sido === sido), true);
+    if (within) return within;
+    // 광역시로 잡혔지만 그 안엔 없는 경우(예: "광주시 오포읍" → 경기 광주시)는 아래 전국 폴백으로.
+  }
+  // 2) 전국에서 코드가 유일할 때만 매칭.
+  return matchRegion(norm, SIGUNGU, false);
 }

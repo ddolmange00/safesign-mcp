@@ -34,6 +34,12 @@ describe('employmentRules · 근로계약', () => {
     expect(ids).toContain('employment.missing_weekly_holiday_pay');
   });
 
+  it('"수습기간 동일 급여 지급"(감액 아님)은 수습감액으로 오탐하지 않는다(회귀)', () => {
+    const text = '근로계약서. 사용자와 근로자. 시급 12,000원. 수습기간에도 동일 급여를 지급한다.';
+    const ids = runRules(text, 'employment').map((f) => f.id);
+    expect(ids).not.toContain('employment.probation_wage_cut');
+  });
+
   it('월급제는 209h 환산 미달 시 yellow(의심)으로 처리', () => {
     const text = '근로계약서. 사용자와 근로자. 월급 150만원. 지급일 매월 25일. 휴게시간 1시간. 주휴수당 지급. 연장근로수당 지급.';
     const f = runRules(text, 'employment').find((x) => x.id === 'employment.below_minimum_wage');

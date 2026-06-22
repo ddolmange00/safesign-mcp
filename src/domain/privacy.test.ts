@@ -20,6 +20,11 @@ describe('privacy · PII 마스킹', () => {
     expect(maskPII('900101-5234567')).not.toContain('5234567');
   });
 
+  it('구분자 없는 계좌번호(11~14자리)도 마스킹한다(회귀)', () => {
+    const masked = maskPII('신한 110123456789 입금');
+    expect(masked).not.toContain('110123456789');
+  });
+
   it('마스킹 후엔 PII가 남지 않는다', () => {
     const masked = maskPII('901201-1234567 / 010-1234-5678 / hong@test.com');
     expect(hasPII(masked)).toBe(false);

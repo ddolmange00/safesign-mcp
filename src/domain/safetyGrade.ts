@@ -26,7 +26,9 @@ export function computeSafety(findings: Finding[]): SafetyScore {
   const red = findings.filter((f) => f.level === 'red').length;
   const yellow = findings.filter((f) => f.level === 'yellow').length;
   const score = Math.max(0, 100 - red * RED_PENALTY - yellow * YELLOW_PENALTY);
-  const grade = gradeOf(score);
+  let grade = gradeOf(score);
+  // 위험(red) 조항이 하나라도 있으면 "안전/대체로 안전"으로 보이지 않게 최소 '주의 필요'(C)로 내린다.
+  if (red >= 1 && (grade === 'A' || grade === 'B')) grade = 'C';
   return { score, grade, label: GRADE_LABEL[grade] };
 }
 

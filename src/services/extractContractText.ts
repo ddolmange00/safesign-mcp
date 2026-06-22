@@ -2,7 +2,7 @@
 // 우선순위: 텍스트 > PDF(디지털) > 이미지(비전). 각 단계는 실패 시 다음으로/안내로 폴백(graceful).
 import type { VisionExtractor } from './visionExtractor.js';
 import type { PdfExtractor } from './pdfExtractor.js';
-import { isFetchableUrl } from './urlGuard.js';
+import { safeFetchBytes } from './urlGuard.js';
 
 export interface ExtractSources {
   text?: string;
@@ -40,12 +40,8 @@ async function loadBytes(
       return buf.byteLength > 0 && buf.byteLength <= MAX_BYTES ? new Uint8Array(buf) : undefined;
     }
     if (url) {
-      // SSRF 방어: 사설/내부망 URL은 거부.
-      if (!(await isFetchableUrl(url))) return undefined;
-      const res = await fetcher(url);
-      if (!res.ok) return undefined;
-      const ab = await res.arrayBuffer();
-      return ab.byteLength > 0 && ab.byteLength <= MAX_BYTES ? new Uint8Array(ab) : undefined;
+      // SSRF 방어 + 타임아웃 + 리다이렉트 비추적 + 스트리밍 크기 상한.
+      return safeFetchBytes(url, { maxBytes: MAX_BYTES, fetcher });
     }
   } catch {
     return undefined;

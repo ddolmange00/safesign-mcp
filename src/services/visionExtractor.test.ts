@@ -13,7 +13,7 @@ describe('visionExtractor · 이미지 OCR(멀티모달)', () => {
 
   it('이미지 URL에서 추출 텍스트를 돌려준다', async () => {
     const extract = createVisionExtractor({ apiKey: 'k', model: 'm', fetcher: completion('주택임대차계약서 전세 보증금 3억원') })!;
-    const text = await extract({ url: 'https://x/c.jpg' });
+    const text = await extract({ url: 'https://1.1.1.1/c.jpg' });
     expect(text).toContain('보증금');
   });
 
@@ -31,7 +31,7 @@ describe('visionExtractor · 이미지 OCR(멀티모달)', () => {
       async () => undefined,
       async () => '폴백에서 추출한 계약 텍스트입니다'
     );
-    expect(await ext({ url: 'https://x/c.jpg' })).toContain('폴백');
+    expect(await ext({ url: 'https://1.1.1.1/c.jpg' })).toContain('폴백');
   });
 
   it('primary 성공 시 폴백을 호출하지 않는다', async () => {
@@ -53,6 +53,6 @@ describe('visionExtractor · 이미지 OCR(멀티모달)', () => {
       model: 'm',
       fetcher: vi.fn(async () => new Response('err', { status: 500 })) as unknown as typeof fetch
     })!;
-    expect(await extract({ url: 'https://x/c.jpg' })).toBeUndefined();
+    expect(await extract({ url: 'https://1.1.1.1/c.jpg' })).toBeUndefined();
   });
 });

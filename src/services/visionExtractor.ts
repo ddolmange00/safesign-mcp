@@ -58,6 +58,7 @@ export function createVisionExtractor(options: VisionExtractorOptions): VisionEx
     try {
       const res = await fetcher(endpoint, {
         method: 'POST',
+        signal: AbortSignal.timeout(30000), // 비전 LLM 응답 지연이 도구 호출을 무한 대기시키지 않게.
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` },
         body: JSON.stringify({
           model: options.model,

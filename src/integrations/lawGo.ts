@@ -43,6 +43,7 @@ export function createLawGoClient(options: LawGoClientOptions): LawArticleClient
   const fetcher = options.fetcher ?? fetch;
   const endpoint = options.endpoint ?? DEFAULT_ENDPOINT;
   const ttlMs = options.ttlMs ?? 24 * 60 * 60 * 1000;
+  const negativeTtlMs = 10 * 60 * 1000; // 실패/미발견은 짧게만 캐시 — 일시 오류가 하루 종일 보강을 막지 않게.
   const cache = new Map<string, { value: string | undefined; expires: number }>();
 
   return {
@@ -56,12 +57,12 @@ export function createLawGoClient(options: LawGoClientOptions): LawArticleClient
       const url = `${endpoint}?OC=${encodeURIComponent(options.oc)}&target=law&type=JSON&LM=${encodeURIComponent(lawName)}`;
       let value: string | undefined;
       try {
-        const res = await fetcher(url);
+        const res = await fetcher(url, { signal: AbortSignal.timeout(8000) });
         if (res.ok) value = parseArticle(await res.json(), prefix);
       } catch {
         value = undefined;
       }
-      cache.set(key, { value, expires: Date.now() + ttlMs });
+      cache.set(key, { value, expires: Date.now() + (value !== undefined ? ttlMs : negativeTtlMs) });
       return value;
     }
   };

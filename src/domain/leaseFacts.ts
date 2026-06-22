@@ -46,6 +46,17 @@ export function parseKoreanMoney(segment: string): number | undefined {
       matched = true;
     }
   }
+  if (!matched) {
+    // 단위 없는 큰 숫자(예: "300,000,000") → 원으로 간주. 10만원 이상만 채택해 잡음 숫자 배제.
+    const bare = segment.match(/\d{1,3}(?:,\d{3})+|\d{7,}/);
+    if (bare) {
+      const n = toNumber(bare[0]);
+      if (n >= 100_000) {
+        total = n;
+        matched = true;
+      }
+    }
+  }
   return matched ? total : undefined;
 }
 
@@ -56,8 +67,9 @@ function amountAfter(text: string, label: RegExp): number | undefined {
   let tail = text.slice(from, from + 24);
   // "보증금 없음/0원/해당없음" 류는 금액 없음으로 본다(뒤따르는 월세 흡수 방지).
   if (/^\s*(없|0\s*원|해당\s*없|무\b)/.test(tail)) return undefined;
-  // 줄/구분자 경계에서 끊어 다른 항목(월세 등) 금액 흡수를 막는다(콤마는 천단위라 제외).
-  tail = tail.split(/[\n;]/)[0] ?? tail;
+  // 줄/구분자 + 다음 금액 항목(월세·차임·관리비) 경계에서 끊어, 한 줄에 같이 적힌
+  // 다른 금액(예: "보증금 3억 월세 50만원")을 보증금이 흡수하지 않게 한다(콤마는 천단위라 제외).
+  tail = tail.split(/[\n;]|월\s*세|월\s*차임|차임|관리비/)[0] ?? tail;
   return parseKoreanMoney(tail);
 }
 

@@ -10,6 +10,8 @@ export interface ToxicRule {
   title: string;
   why: string;
   re: RegExp;
+  /** 부정 가드: re가 매치돼도 이 패턴이 함께 있으면 위험 아님으로 본다(안전 문구 오탐 방지). */
+  unless?: RegExp;
   lawRefs: LawRef[];
   checkItem: string;
   negotiation?: string;
@@ -43,6 +45,7 @@ export function runToxicRules(rules: ToxicRule[], normalized: string): Finding[]
   const out: Finding[] = [];
   for (const r of rules) {
     if (!r.re.test(normalized)) continue;
+    if (r.unless && r.unless.test(normalized)) continue; // 안전 문구가 함께 있으면 오탐 제외
     const evidence = findEvidence(normalized, r.re);
     out.push({
       id: r.id,

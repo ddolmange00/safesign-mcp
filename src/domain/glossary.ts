@@ -40,7 +40,14 @@ export const GLOSSARY: TermEntry[] = [
 
 export function explainTerm(query: string): TermEntry | undefined {
   const q = query.replace(/\s+/g, '');
-  return GLOSSARY.find(
-    (e) => e.term.replace(/\s+/g, '') === q || (e.aliases ?? []).some((a) => a.replace(/\s+/g, '') === q) || q.includes(e.term.replace(/\s+/g, ''))
-  );
+  if (q.length < 2) return undefined;
+  // 용어/별칭을 질의의 부분일치로 찾는다("포괄임금이 뭐야" → 별칭 "포괄임금" 매칭).
+  return GLOSSARY.find((e) => {
+    const term = e.term.replace(/\s+/g, '');
+    if (term === q || q.includes(term)) return true;
+    return (e.aliases ?? []).some((a) => {
+      const aa = a.replace(/\s+/g, '');
+      return aa.length >= 2 && (aa === q || q.includes(aa));
+    });
+  });
 }

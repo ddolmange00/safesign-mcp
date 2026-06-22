@@ -28,7 +28,12 @@ const app = createSafeSignHttpApp({
   ...(config.publicBaseUrl ? { publicBaseUrl: config.publicBaseUrl } : {})
 });
 
-app.listen(config.port, '0.0.0.0', () => {
+if (!config.publicBaseUrl) {
+  // 카드 이미지가 상대경로가 되어 카카오 클라이언트에서 렌더되지 않을 수 있다(텍스트 리포트는 정상).
+  console.warn('  ⚠️ SAFESIGN_PUBLIC_BASE_URL 미설정 → 카드 이미지가 상대경로로 출력됩니다(클라이언트 렌더 불가 가능).');
+}
+
+const server = app.listen(config.port, '0.0.0.0', () => {
   console.log(`싸인전에(SafeSign) MCP 서버 → 0.0.0.0:${config.port}`);
   console.log(`  사진(비전): ${gemini ? '비전 API + Tesseract 폴백' : 'Tesseract 무료 OCR만 (GEMINI_API_KEY로 정확도↑)'}`);
   console.log(`  PDF 추출: configured (unpdf)`);
@@ -36,3 +41,19 @@ app.listen(config.port, '0.0.0.0', () => {
   console.log(`  조문 원문: 큐레이션 내장${lawArticles ? ' + 법령API 보강' : ''}`);
   console.log(`  persistence: ${config.redisUrl ? 'MemStore/Redis' : 'in-memory'}`);
 });
+
+// 미처리 오류로 프로세스가 통째로 죽지 않게(부분 결과 우선 — graceful degradation 철학).
+process.on('unhandledRejection', (reason) => {
+  console.error('unhandledRejection:', reason instanceof Error ? reason.message : reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('uncaughtException:', err instanceof Error ? err.message : err);
+});
+// 컨테이너 종료 신호 시 진행 중 요청을 정리하고 내려간다(최대 5초 대기 후 강제 종료).
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, () => {
+    console.log(`${sig} 수신 → 서버 종료`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  });
+}

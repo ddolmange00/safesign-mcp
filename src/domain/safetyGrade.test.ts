@@ -21,6 +21,12 @@ describe('safetyGrade · 건강검진 점수', () => {
     expect(computeSafety([f('red'), f('yellow'), f('yellow')]).grade).toBe('C');
   });
 
+  it('red가 1건이라도 있으면 "안전/대체로 안전"으로 보지 않는다(회귀)', () => {
+    const s = computeSafety([f('red')]); // 점수 78이지만 위험조항 존재 → 최소 C
+    expect(s.grade).toBe('C');
+    expect(s.label).toBe('주의 필요');
+  });
+
   it('등급 색 매핑', () => {
     expect(gradeColor('A')).toBe('green');
     expect(gradeColor('C')).toBe('yellow');

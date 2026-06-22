@@ -41,7 +41,7 @@ export function createSafeSignConfig(env: NodeJS.ProcessEnv): SafeSignConfig {
   const llm = resolveLlm(env);
 
   return {
-    port: Number(env.PORT ?? 8787),
+    port: Number(env.PORT) || 8787,
     llmApiKey: llm.apiKey,
     llmModel: llm.model,
     llmEndpoint: llm.endpoint,

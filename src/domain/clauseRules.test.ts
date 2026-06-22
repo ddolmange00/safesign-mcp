@@ -52,4 +52,9 @@ describe('clauseRules · 임대차', () => {
     const ids = runRules(SAFE_LEASE, 'lease').map((f) => f.id);
     expect(ids).not.toContain('lease.missing_deposit_guarantee');
   });
+
+  it('"다음 임차인 여부와 무관하게 반환"(안전 문구)은 독소로 오탐하지 않는다(회귀)', () => {
+    const ids = runRules('보증금은 다음 임차인 여부와 무관하게 계약 종료일에 반환한다.', 'lease').map((f) => f.id);
+    expect(ids).not.toContain('lease.deposit_next_tenant');
+  });
 });

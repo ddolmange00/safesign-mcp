@@ -24,6 +24,22 @@ describe('SafeSign HTTP + MCP 서버', () => {
     expect(res.body.service).toBe('safesign-mcp');
   });
 
+  it('모든 도구가 annotations와 서비스명 설명을 갖는다 (PlayMCP 심사 요건)', async () => {
+    const app = createSafeSignHttpApp();
+    const res = await request(app)
+      .post('/mcp')
+      .set('Accept', 'application/json, text/event-stream')
+      .send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
+    expect(res.status).toBe(200);
+    const tools = res.body.result.tools as Array<{ name: string; description?: string; annotations?: Record<string, unknown> }>;
+    expect(tools.length).toBe(5);
+    for (const t of tools) {
+      expect(t.annotations, `${t.name}: annotations 미정의`).toBeTruthy();
+      expect(t.annotations?.readOnlyHint, `${t.name}: readOnlyHint`).toBe(true);
+      expect(t.description ?? '', `${t.name}: 서비스명 누락`).toContain('싸인전에 · 계약 건강검진');
+    }
+  });
+
   it('analyze_contract가 텍스트를 분석하고 카드 URL을 돌려준다', async () => {
     const app = createSafeSignHttpApp();
     const res = await callTool(app, 'analyze_contract', { text: TOXIC_LEASE });

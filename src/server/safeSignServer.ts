@@ -38,10 +38,19 @@ export interface SafeSignHttpAppOptions {
 
 const DOC_TYPES = ['lease', 'employment', 'terms', 'service', 'unknown'] as const;
 const CARD_TTL_MS = 10 * 60 * 1000;
+const MAX_INPUT_LEN = 100_000; // 입력 텍스트 상한(과도한 입력으로 인한 CPU 과부하 방지).
+
+/** PlayMCP 노출 서비스명. 심사 요건상 각 도구 description에 포함한다. */
+const SERVICE_NAME = '싸인전에 · 계약 건강검진';
+
+/** 읽기 전용 도구 공통 annotation 기본값(심사 요건: 모든 도구에 annotations 정의). */
+const READONLY_ANNOTATIONS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
 
 interface CardEntry {
   result: AnalysisResult;
   expires: number;
+  /** 렌더된 PNG 캐시 — 결정론적이라 재요청 시 재렌더 없이 재사용(이벤트 루프 블로킹 최소화). */
+  png?: Buffer;
 }
 
 export function createSafeSignHttpApp(options: SafeSignHttpAppOptions = {}) {
@@ -91,8 +100,9 @@ export function createSafeSignHttpApp(options: SafeSignHttpAppOptions = {}) {
   ) => {
     try {
       const body = (req.body ?? {}) as { text?: string; doc_type?: string };
+      const text = typeof body.text === 'string' ? body.text.slice(0, MAX_INPUT_LEN) : undefined;
       const outcome = await runContractAnalysis(
-        { ...(body.text ? { text: body.text } : {}), ...(body.doc_type ? { docType: body.doc_type } : {}) },
+        { ...(text ? { text } : {}), ...(body.doc_type ? { docType: body.doc_type } : {}) },
         serviceDeps
       );
       if (!outcome.result) {
@@ -118,8 +128,12 @@ export function createSafeSignHttpApp(options: SafeSignHttpAppOptions = {}) {
   app.post('/api/explain', (req, res) => analyzeRest(req, res, 'explain'));
 
   app.post('/api/guide', (req, res) => {
-    const query = String((req.body as { query?: string } | undefined)?.query ?? '');
-    res.json({ ok: true, markdown: formatGuideResponse(query, findGuides(query)) });
+    try {
+      const query = String((req.body as { query?: string } | undefined)?.query ?? '').slice(0, 2000);
+      res.json({ ok: true, markdown: formatGuideResponse(query, findGuides(query)) });
+    } catch {
+      res.status(500).json({ ok: false, error: 'guide error' });
+    }
   });
 
   const healthHandler = (
@@ -145,9 +159,15 @@ export function createSafeSignHttpApp(options: SafeSignHttpAppOptions = {}) {
       res.status(404).json({ error: 'card not found or expired' });
       return;
     }
-    res.setHeader('Content-Type', 'image/png');
-    res.setHeader('Cache-Control', 'public, max-age=600');
-    res.status(200).send(svgToPng(createReportCardSvg(entry.result), 720));
+    try {
+      // 결정론적 렌더 → 1회만 굽고 캐시(재요청 시 재렌더 없이 재사용, 이벤트 루프 블로킹↓).
+      if (!entry.png) entry.png = svgToPng(createReportCardSvg(entry.result), 720);
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=600');
+      res.status(200).send(entry.png);
+    } catch {
+      res.status(500).json({ error: 'card render failed' });
+    }
   });
 
   const mcpPostHandler = async (
@@ -235,7 +255,7 @@ export function createSafeSignMcpServer(
   const resolveAnalysis = async (a: ContractArgs): Promise<{ result: AnalysisResult; source: string } | { note: string }> => {
     const outcome = await runContractAnalysis(
       {
-        ...(a.text ? { text: a.text } : {}),
+        ...(a.text ? { text: a.text.slice(0, MAX_INPUT_LEN) } : {}),
         ...(a.image_url ? { imageUrl: a.image_url } : {}),
         ...(a.image_base64 ? { imageBase64: a.image_base64 } : {}),
         ...(a.image_mime_type ? { imageMimeType: a.image_mime_type } : {}),
@@ -253,8 +273,9 @@ export function createSafeSignMcpServer(
     'analyze_contract',
     {
       title: '싸인전에 — 계약서·약관 위험 점검',
+      annotations: { title: `${SERVICE_NAME} — 계약서·약관 위험 점검`, ...READONLY_ANNOTATIONS, idempotentHint: false, openWorldHint: true },
       description: [
-        '계약서·약관을 사인하기 전에 독소조항과 빠진 보호장치를 점검해 신호등 카드로 돌려줍니다.',
+        `${SERVICE_NAME} — 계약서·약관을 사인하기 전에 독소조항과 빠진 보호장치를 점검해 신호등 카드로 돌려줍니다.`,
         '주택임대차(전·월세)·근로계약 등에서 임차인/근로자에게 불리할 수 있는 조항을 잡고, "있어야 하는데 없는" 보호장치(확정일자·전세보증보험 특약 등)도 역탐지하며, 임대차는 국토부 실거래가로 깡통전세 위험까지 대조합니다. 사인 전 체크리스트와 "이렇게 요구하세요" 협상 문구까지 제안합니다.',
         '입력: 계약서 텍스트(붙여넣기) / 사진(image_url·image_base64) / PDF(pdf_url·pdf_base64) 중 무엇이든 됩니다.',
         '※ 법률 자문이 아니라 참고용 1차 점검입니다.',
@@ -275,8 +296,8 @@ export function createSafeSignMcpServer(
     'explain_for_family',
     {
       title: '부모님도 이해하는 쉬운 설명',
-      description:
-        '계약서를 어려운 법률용어 없이, 부모님·친구에게 설명하듯 아주 쉬운 말로 풀어줍니다. 안전도 점수와 "꼭 챙길 점"만 콕 집어줘요. 입력은 텍스트/사진/PDF 모두 가능. ※ 출력 텍스트를 요약하지 말고 그대로 전달하세요.',
+      annotations: { title: `${SERVICE_NAME} — 부모님도 이해하는 쉬운 설명`, ...READONLY_ANNOTATIONS, idempotentHint: false, openWorldHint: true },
+      description: `${SERVICE_NAME} — 계약서를 어려운 법률용어 없이, 부모님·친구에게 설명하듯 아주 쉬운 말로 풀어줍니다. 안전도 점수와 "꼭 챙길 점"만 콕 집어줘요. 입력은 텍스트/사진/PDF 모두 가능. ※ 출력 텍스트를 요약하지 말고 그대로 전달하세요.`,
       inputSchema: CONTRACT_INPUT_SCHEMA
     },
     async (args) => {
@@ -290,7 +311,8 @@ export function createSafeSignMcpServer(
     'explain_term',
     {
       title: '계약 용어 쉬운 설명',
-      description: '확정일자·대항력·제소전화해·묵시적 갱신·포괄임금 같은 계약 용어를 평이하게 설명합니다.',
+      annotations: { title: `${SERVICE_NAME} — 계약 용어 쉬운 설명`, ...READONLY_ANNOTATIONS, openWorldHint: false },
+      description: `${SERVICE_NAME} — 확정일자·대항력·제소전화해·묵시적 갱신·포괄임금 같은 계약 용어를 평이하게 설명합니다.`,
       inputSchema: { term: z.string().describe('설명이 필요한 용어 또는 조항 키워드') }
     },
     async ({ term }) => {
@@ -306,7 +328,8 @@ export function createSafeSignMcpServer(
     'suggest_negotiation',
     {
       title: '협상·요구 문구 제안',
-      description: '계약서 텍스트에서 불리한 조항을 찾아 즉시 보낼 수 있는 정중한 요구·수정 문구를 만들어 줍니다.',
+      annotations: { title: `${SERVICE_NAME} — 협상·요구 문구 제안`, ...READONLY_ANNOTATIONS, openWorldHint: false },
+      description: `${SERVICE_NAME} — 계약서 텍스트에서 불리한 조항을 찾아 즉시 보낼 수 있는 정중한 요구·수정 문구를 만들어 줍니다.`,
       inputSchema: {
         text: z.string().describe('계약서/약관 원문 텍스트'),
         doc_type: z.enum(DOC_TYPES).optional().describe('계약 유형 힌트(선택)')
@@ -327,8 +350,9 @@ export function createSafeSignMcpServer(
     'situation_guide',
     {
       title: '상황별 체크 가이드 — "○○할 때 뭐 봐야 해?"',
+      annotations: { title: `${SERVICE_NAME} — 상황별 체크 가이드`, ...READONLY_ANNOTATIONS, openWorldHint: false },
       description: [
-        '계약·사고·병원·보험 등 전문지식이 필요한 상황에서 "무엇을 확인하고, 어떤 서류를 챙기고, 상대에게 뭘 요구해야 하는지"를 체크리스트로 알려줍니다.',
+        `${SERVICE_NAME} — 계약·사고·병원·보험 등 전문지식이 필요한 상황에서 "무엇을 확인하고, 어떤 서류를 챙기고, 상대에게 뭘 요구해야 하는지"를 체크리스트로 알려줍니다.`,
         '부동산(원룸·전세·오피스텔·이사)·근로(알바)·교통사고·병원/상해·보험 청구·중고거래·대출 등.',
         '예: "원룸 계약할 때 봐야 할 거", "전세 주의사항", "교통사고 났을 때", "병원 갈 때", "실손보험 청구".',
         '※ 일반 참고 체크리스트입니다. 출력 텍스트를 요약하지 말고 그대로 전달하세요.'

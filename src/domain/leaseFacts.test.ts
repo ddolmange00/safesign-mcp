@@ -22,6 +22,18 @@ describe('leaseFacts · 보증금/지역 추출', () => {
     expect(f.rent).toBe(500_000);
   });
 
+  it('한 줄에 보증금·월세가 같이 적혀도 보증금이 월세를 흡수하지 않는다(회귀)', () => {
+    const f = extractLeaseFacts('보증금 3억 월세 50만원');
+    expect(f.deposit).toBe(300_000_000); // 3.005억으로 합산되지 않음
+    expect(f.rent).toBe(500_000);
+  });
+
+  it('단위 없는 콤마 숫자도 보증금으로 파싱한다(회귀)', () => {
+    expect(parseKoreanMoney('300,000,000')).toBe(300_000_000);
+    const f = extractLeaseFacts('보증금: 300,000,000 / 월세 없음');
+    expect(f.deposit).toBe(300_000_000);
+  });
+
   it('보증금·전세여부·자치구→법정동코드를 뽑는다', () => {
     const f = extractLeaseFacts('서울 강서구 화곡동 주택임대차계약. 전세 보증금 3억원.');
     expect(f.deposit).toBe(300_000_000);
@@ -46,5 +58,15 @@ describe('leaseFacts · 보증금/지역 추출', () => {
   it('동명 시군구는 시도로 구분한다(서울 강서구 vs 부산 강서구)', () => {
     expect(extractLeaseFacts('서울 강서구 전세 보증금 3억').lawdCd).toBe('11500');
     expect(extractLeaseFacts('부산 강서구 전세 보증금 3억').lawdCd).toBe('26440');
+  });
+
+  it('세종(시군구 없는 단일 특별자치시)을 해석한다(회귀)', () => {
+    expect(extractLeaseFacts('세종시 전세 보증금 3억').lawdCd).toBe('36110');
+    expect(extractLeaseFacts('세종특별자치시 전세 보증금 3억').lawdCd).toBe('36110');
+  });
+
+  it('경기 광주시가 광주광역시에 가려지지 않는다(회귀)', () => {
+    expect(extractLeaseFacts('경기도 광주시 오포읍 전세 보증금 2억').lawdCd).toBe('41610');
+    expect(extractLeaseFacts('광주시 오포읍 전세 보증금 2억').lawdCd).toBe('41610'); // 광역시 풀에 없으면 전국 폴백
   });
 });
