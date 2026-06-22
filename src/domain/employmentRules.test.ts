@@ -34,6 +34,11 @@ describe('employmentRules · 근로계약', () => {
     expect(ids).toContain('employment.missing_weekly_holiday_pay');
   });
 
+  it('"1년 내 퇴사 시 손해배상" 같은 기간형 퇴사 위약도 잡는다(회귀)', () => {
+    const ids = runRules('근로계약서. 사용자와 근로자. 1년 내 퇴사 시 손해배상한다.', 'employment').map((f) => f.id);
+    expect(ids).toContain('employment.penalty_clause');
+  });
+
   it('"수습기간 동일 급여 지급"(감액 아님)은 수습감액으로 오탐하지 않는다(회귀)', () => {
     const text = '근로계약서. 사용자와 근로자. 시급 12,000원. 수습기간에도 동일 급여를 지급한다.';
     const ids = runRules(text, 'employment').map((f) => f.id);

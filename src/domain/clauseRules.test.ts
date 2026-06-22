@@ -53,6 +53,11 @@ describe('clauseRules · 임대차', () => {
     expect(ids).not.toContain('lease.missing_deposit_guarantee');
   });
 
+  it('"임차인이 모든 수리비를 부담"(역순 표현)도 수선 전가로 잡는다(회귀)', () => {
+    const ids = runRules('주택임대차계약. 임차인이 모든 수리비를 부담한다.', 'lease').map((f) => f.id);
+    expect(ids).toContain('lease.repair_on_tenant');
+  });
+
   it('"다음 임차인 여부와 무관하게 반환"(안전 문구)은 독소로 오탐하지 않는다(회귀)', () => {
     const ids = runRules('보증금은 다음 임차인 여부와 무관하게 계약 종료일에 반환한다.', 'lease').map((f) => f.id);
     expect(ids).not.toContain('lease.deposit_next_tenant');
